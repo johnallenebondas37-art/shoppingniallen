@@ -1,0 +1,345 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Online Shopping &amp; Order Management System</title>
+<style>
+:root{--navy:#1d2b4f;--gold:#e0a526;--bg:#f6f5f1;--card:#fff;--line:#dcd9cf;--ink:#1c1f2a;--mute:#6a6d78;--ok:#2d7a4f;--bad:#b3392f}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,Segoe UI,sans-serif;line-height:1.45}
+header{background:var(--navy);color:#fff;padding:14px 18px;display:flex;align-items:center;gap:10px}
+header h1{margin:0;font-size:1.05rem;flex:1}
+header .who{font-size:.8rem;opacity:.85;text-align:right}
+nav{display:flex;gap:6px;padding:10px 14px;overflow-x:auto;background:var(--card);border-bottom:1px solid var(--line);position:sticky;top:0;z-index:2}
+nav button{flex:none;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:8px 14px;border-radius:8px;font:inherit;cursor:pointer}
+nav button.on{background:var(--navy);border-color:var(--navy);color:#fff}
+main{max-width:900px;margin:auto;padding:14px}
+h2{font-size:1.1rem;margin:18px 0 8px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(200px,1fr));gap:10px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px;margin-bottom:10px}
+.grid .card{margin:0}
+.mute{color:var(--mute);font-size:.85rem}
+.price{font-weight:700;color:var(--navy)}
+button.btn{background:var(--navy);color:#fff;border:0;border-radius:8px;padding:9px 14px;font:inherit;cursor:pointer}
+button.btn.alt{background:transparent;color:var(--navy);border:1px solid var(--navy)}
+button.btn.bad{background:var(--bad)}
+button.btn.big{width:100%;padding:16px;font-size:1.05rem;margin-bottom:10px}
+button.btn:disabled{opacity:.4;cursor:not-allowed}
+button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--gold);outline-offset:1px}
+input,select{width:100%;padding:10px;border:1px solid var(--line);border-radius:8px;font:inherit;background:var(--card);color:var(--ink)}
+label{font-size:.8rem;color:var(--mute);display:block;margin:8px 0 3px}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px;align-items:end}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 0;border-bottom:1px solid var(--line)}
+.row:last-child{border:0}
+.qty{display:flex;align-items:center;gap:8px}
+.qty button{width:30px;height:30px;border-radius:6px;border:1px solid var(--line);background:var(--card);color:var(--ink);font-size:1rem;cursor:pointer}
+.tag{display:inline-block;font-size:.75rem;padding:2px 9px;border-radius:99px;background:#eceae1;color:#555}
+.tag.ok{background:#dcefe3;color:var(--ok)}
+.tag.bad{background:#f6dcd9;color:var(--bad)}
+.total{font-size:1.1rem;font-weight:700;display:flex;justify-content:space-between;padding-top:8px}
+.actions{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.auth{max-width:380px;margin:30px auto}
+.auth h2{text-align:center;margin-top:0}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-bottom:10px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px}
+.stat b{display:block;font-size:1.3rem;color:var(--navy)}
+.steps{margin:6px 0}
+table{width:100%;border-collapse:collapse;font-size:.9rem}
+th,td{text-align:left;padding:7px 4px;border-bottom:1px solid var(--line)}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:#fff;padding:10px 16px;border-radius:8px;font-size:.9rem;max-width:90%;z-index:5}
+@media (prefers-color-scheme:dark){
+:root{--bg:#12151f;--card:#1b1f2e;--line:#2d3347;--ink:#eceef5;--mute:#9aa0b3}
+.price,.stat b,button.btn.alt{color:var(--gold)}button.btn.alt{border-color:var(--gold)}
+.tag{background:#2a3047;color:#ccd}
+}
+</style>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+</head>
+<body>
+<header>
+  <h1>Online Shopping &amp; Order Management</h1>
+  <div class="who" id="who" hidden></div>
+  <button class="btn alt" id="out" hidden onclick="run(logout)" style="color:#fff;border-color:#fff">Log out</button>
+</header>
+<nav id="nav" hidden></nav>
+<main id="app"></main>
+<div id="toast" hidden></div>
+
+<script>
+/* ===== STEP: paste your Supabase details here ===== */
+const SUPABASE_URL = 'https://kvgsxefjqrjsmxfivwya.supabase.co';
+const SUPABASE_KEY = 'sb_publishable_mdFiSmnzN-CV_C1v2nf6gQ_m3yuBjLP';
+/* ================================================== */
+
+const configured = !SUPABASE_URL.includes('PASTE') && !SUPABASE_KEY.includes('PASTE') && window.supabase;
+const sb = configured ? supabase.createClient(SUPABASE_URL, SUPABASE_KEY) : null;
+
+/* ---------- Helpers ---------- */
+const $ = s => document.querySelector(s);
+const money = n => '₱' + Number(n).toLocaleString('en-PH', {minimumFractionDigits: 2, maximumFractionDigits: 2});
+const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const val = id => $('#' + id).value.trim();
+const sum = (arr, f) => arr.reduce((s, x) => s + f(x), 0);
+const prod = id => products.find(p => p.product_id === Number(id));
+const STEPS = ['Pending', 'Shipped', 'Delivered'];
+const LABEL = {Pending: 'Order placed', Shipped: 'Shipped', Delivered: 'Delivered'};
+
+let me = null, products = [], orders = [], cart = {}, view = 'loading', role = '', mode = 'login', tab = '', busy = false, tt;
+
+function toast(msg){
+  const t = $('#toast'); t.textContent = msg; t.hidden = false;
+  clearTimeout(tt); tt = setTimeout(() => t.hidden = true, 3500);
+}
+const go = t => { tab = t; render(); window.scrollTo(0, 0); };
+async function run(fn){
+  if (busy) return; busy = true;
+  try { await fn(); } catch (e) { toast(e.message || 'Something went wrong.'); }
+  busy = false;
+}
+// Supabase needs an email: real emails are used as-is, phone numbers/usernames get a hidden one
+const toEmail = id => {
+  id = id.trim().toLowerCase();
+  if (id.includes('@')) return id;
+  const clean = id.replace(/[^a-z0-9._-]/g, '');
+  return (clean || 'user') + '@example.com';
+};
+
+/* ---------- Data ---------- */
+async function refresh(show){
+  const [p, o] = await Promise.all([
+    sb.from('product').select('*').order('product_id'),
+    sb.from('orders').select('*, profiles(full_name), order_item(*), payment(*)').order('order_id', {ascending: false})
+  ]);
+  if (p.error || o.error) throw (p.error || o.error);
+  products = p.data; orders = o.data;
+  if (show){ render(); toast('Refreshed.'); }
+}
+async function start(expect){
+  const {data: {user}} = await sb.auth.getUser();
+  if (!user){ view = 'home'; return render(); }
+  const {data: prof} = await sb.from('profiles').select('*').eq('id', user.id).single();
+  if (!prof){ await sb.auth.signOut(); view = 'home'; render(); return toast('Account profile not found.'); }
+  if (expect && prof.role !== expect){
+    await sb.auth.signOut(); view = 'auth'; render();
+    return toast(expect === 'admin' ? 'This account is not an admin.' : 'Admins must use the Admin log in.');
+  }
+  me = prof; cart = {}; tab = me.role === 'admin' ? 'inventory' : 'shop';
+  await refresh(false); view = 'app'; render();
+}
+
+/* ---------- Auth ---------- */
+function pick(r){ role = r; mode = 'login'; view = 'auth'; render(); }
+function setMode(m){ mode = m; render(); }
+async function login(){
+  const id = val('lu'), pw = $('#lp').value;
+  if (!id || !pw) return toast('Enter your username and password.');
+  const {error} = await sb.auth.signInWithPassword({email: toEmail(id), password: pw});
+  if (error) return toast('Wrong username or password.');
+  await start(role);
+}
+async function signup(){
+  const name = val('sn'), l = val('su'), a = val('sa'), p = $('#sp').value;
+  if (!name || !l || !p) return toast('Fill in your name, email/number/username and password.');
+  if (p.length < 6) return toast('Password must be at least 6 characters.');
+  if (p !== $('#sp2').value) return toast('Passwords do not match.');
+  const {data, error} = await sb.auth.signUp({email: toEmail(l), password: p, options: {data: {full_name: name, login: l, address: a}}});
+  if (error) return toast(/registered|exists/i.test(error.message) ? 'That username is already taken.' : error.message);
+  if (!data.session){   // email confirmation is on: try logging in (works once the auto-confirm SQL is installed)
+    const r = await sb.auth.signInWithPassword({email: toEmail(l), password: p});
+    if (r.error) return toast('Account created, but it still needs confirming. Run the auto-confirm SQL in Supabase, then log in.');
+  }
+  toast('Account created. Welcome!');
+  await start('customer');
+}
+async function logout(){
+  await sb.auth.signOut(); me = null; cart = {}; orders = []; view = 'home'; render();
+}
+
+/* ---------- Customer actions ---------- */
+function setCart(pid, d){
+  const p = prod(pid), q = (cart[pid] || 0) + d;
+  if (q > p.stock_quantity) return toast('Only ' + p.stock_quantity + ' in stock.');
+  if (q <= 0) delete cart[pid]; else cart[pid] = q;
+  render();
+}
+async function placeOrder(){
+  const items = Object.entries(cart).map(([id, q]) => ({product_id: Number(id), qty: q}));
+  if (!items.length) return toast('Add at least one product first.');
+  const addr = val('addr'); if (!addr) return toast('Enter your delivery address.');
+  const {data, error} = await sb.rpc('place_order', {p_items: items, p_address: addr, p_method: val('met')});
+  if (error) throw error;
+  cart = {}; await refresh(false); tab = 'myorders'; render(); toast('Order #' + data + ' placed!');
+}
+async function advance(oid){
+  const {data, error} = await sb.rpc('advance_order', {p_order: oid});
+  if (error) throw error;
+  await refresh(false); render(); toast('Order #' + oid + ': ' + LABEL[data]);
+}
+
+/* ---------- Admin actions ---------- */
+async function addProduct(){
+  const name = val('pn'), price = parseFloat(val('pp')), stock = parseInt(val('ps') || '0', 10);
+  if (!name || !(price >= 0)) return toast('Enter a product name and a price.');
+  const {error} = await sb.from('product').insert({product_name: name, description: val('pd'), category: val('pc'), unit_price: price, stock_quantity: stock || 0});
+  if (error) throw error;
+  await refresh(false); render(); toast('Product added.');
+}
+async function updateProduct(id){
+  const price = parseFloat(val('pr' + id)), stock = parseInt(val('st' + id), 10);
+  if (!(price >= 0) || !(stock >= 0)) return toast('Enter a valid price and stock.');
+  const {error} = await sb.from('product').update({unit_price: price, stock_quantity: stock}).eq('product_id', id);
+  if (error) throw error;
+  await refresh(false); render(); toast('Product updated.');
+}
+async function delProduct(id){
+  if (!confirm('Delete this product?')) return;
+  const {error} = await sb.from('product').delete().eq('product_id', id);
+  if (error) throw error;
+  await refresh(false); render(); toast('Product deleted.');
+}
+
+/* ---------- Shared pieces ---------- */
+const stepper = o => `<div class="steps">${STEPS.map((s, i) =>
+  `<span class="tag ${i <= STEPS.indexOf(o.order_status) ? 'ok' : ''}">${LABEL[s]}</span>`).join(' → ')}</div>`;
+
+function orderCard(o, admin){
+  let btn = '';
+  if (admin && o.order_status === 'Pending') btn = `<button class="btn" onclick="run(()=>advance(${o.order_id}))">Mark as shipped</button>`;
+  if (admin && o.order_status === 'Shipped') btn = `<button class="btn alt" onclick="run(()=>advance(${o.order_id}))">Mark as delivered</button>`;
+  if (!admin && o.order_status === 'Shipped') btn = `<button class="btn" onclick="run(()=>advance(${o.order_id}))">I received my order</button>`;
+  return `<div class="card">
+    <div class="row"><b>Order #${o.order_id}${admin ? ' · ' + esc(o.profiles?.full_name || 'Customer') : ''}</b>
+      <span class="tag ${o.payment_status === 'Paid' ? 'ok' : 'bad'}">${esc(o.payment_status)}</span></div>
+    <p class="mute">${new Date(o.order_date).toLocaleString()}<br>Deliver to: ${esc(o.address)}</p>
+    ${stepper(o)}
+    ${o.order_item.map(i => `<div class="row"><span>${esc(i.product_name)} × ${i.quantity}</span><span>${money(i.subtotal)}</span></div>`).join('')}
+    <div class="total"><span>Total</span><span>${money(o.total_amount)}</span></div>
+    <p class="mute">Payment: ${esc(o.payment[0]?.payment_method || '-')}</p>
+    ${btn ? `<div class="actions">${btn}</div>` : ''}</div>`;
+}
+
+/* ---------- Views ---------- */
+const setup = () => `<div class="auth card"><h2>One more step</h2>
+  <p>This website needs your Supabase details. Open <b>index.html</b>, find <b>SUPABASE_URL</b> and <b>SUPABASE_KEY</b> near the top of the script, and paste your Project URL and anon key.</p></div>`;
+const loading = () => '<p class="mute" style="text-align:center;margin-top:40px">Loading…</p>';
+
+function home(){
+  return `<div class="auth"><h2>Welcome! Log in as:</h2>
+    <button class="btn big" onclick="pick('customer')">🛍️ Customer</button>
+    <button class="btn big alt" onclick="pick('admin')">🛠️ Admin</button></div>`;
+}
+function auth(){
+  const cust = role === 'customer';
+  if (mode === 'signup') return `<div class="auth card"><h2>Create customer account</h2>
+    <label for="sn">Full name</label><input id="sn" autocomplete="name">
+    <label for="su">Email / phone number / username</label><input id="su" autocomplete="username">
+    <label for="sa">Delivery address</label><input id="sa" autocomplete="street-address">
+    <label for="sp">Password (6+ characters)</label><input id="sp" type="password" autocomplete="new-password">
+    <label for="sp2">Confirm password</label><input id="sp2" type="password" autocomplete="new-password">
+    <div class="actions"><button class="btn" onclick="run(signup)">Sign up</button>
+    <button class="btn alt" onclick="setMode('login')">Back to log in</button></div></div>`;
+  return `<div class="auth card"><h2>${cust ? 'Customer' : 'Admin'} log in</h2>
+    <label for="lu">Email / phone number / username</label><input id="lu" autocomplete="username">
+    <label for="lp">Password</label><input id="lp" type="password" autocomplete="current-password">
+    <div class="actions"><button class="btn" onclick="run(login)">Log in</button>
+    ${cust ? `<button class="btn alt" onclick="setMode('signup')">Sign up</button>` : ''}
+    <button class="btn alt" onclick="view='home';render()">Back</button></div></div>`;
+}
+
+/* Customer panel */
+function shop(){
+  const ids = Object.keys(cart), total = sum(ids, id => prod(id).unit_price * cart[id]);
+  return `<h2>Products &amp; prices</h2>
+  <div class="grid">${products.map(p => `
+    <div class="card"><b>${esc(p.product_name)}</b>
+      <span class="mute">${esc(p.category)} · ${p.stock_quantity} in stock</span>
+      <p class="mute">${esc(p.description)}</p>
+      <div class="row"><span class="price">${money(p.unit_price)}</span>
+      <button class="btn" ${p.stock_quantity - (cart[p.product_id] || 0) < 1 ? 'disabled' : ''} onclick="setCart(${p.product_id},1)">Add to cart</button></div>
+    </div>`).join('') || '<p class="mute">No products available.</p>'}</div>
+  <h2>Your cart</h2>
+  <div class="card">
+    ${ids.length ? ids.map(id => { const p = prod(id); return `
+      <div class="row"><span>${esc(p.product_name)}<br><span class="mute">${money(p.unit_price)} each</span></span>
+      <span class="qty"><button aria-label="Remove one" onclick="setCart(${p.product_id},-1)">−</button>${cart[id]}<button aria-label="Add one" onclick="setCart(${p.product_id},1)">+</button></span>
+      <b>${money(p.unit_price * cart[id])}</b></div>`; }).join('')
+      : '<p class="mute">Your cart is empty.</p>'}
+    <div class="total"><span>Total</span><span>${money(total)}</span></div>
+    <label for="addr">Delivery address</label><input id="addr" value="${esc(me.address)}">
+    <label for="met">Payment method</label>
+    <select id="met"><option>Cash on delivery</option><option>GCash</option><option>Credit card</option></select>
+    <div class="actions"><button class="btn" onclick="run(placeOrder)">Place order</button>
+    <button class="btn alt" onclick="go('myorders')">Summary of orders</button></div>
+  </div>`;
+}
+const myorders = () => `<h2>Summary of my orders</h2>` + (orders.length ? orders.map(o => orderCard(o, false)).join('')
+  : '<p class="mute">You have no orders yet. Go to the Shop to place one.</p>');
+
+/* Admin panel */
+function inventory(){
+  return `<h2>Inventory</h2>
+  <div class="card"><table><tr><th>Product</th><th>Price (₱)</th><th>Stock</th><th></th></tr>
+  ${products.map(p => `<tr><td>${esc(p.product_name)}</td>
+    <td><input id="pr${p.product_id}" type="number" min="0" step="0.01" value="${p.unit_price}" aria-label="Price of ${esc(p.product_name)}"></td>
+    <td><input id="st${p.product_id}" type="number" min="0" value="${p.stock_quantity}" aria-label="Stock of ${esc(p.product_name)}"></td>
+    <td><div class="actions" style="margin:0"><button class="btn" onclick="run(()=>updateProduct(${p.product_id}))">Save</button>
+    <button class="btn bad" onclick="run(()=>delProduct(${p.product_id}))" aria-label="Delete ${esc(p.product_name)}">✕</button></div></td></tr>`).join('')}
+  </table>${products.length ? '' : '<p class="mute">No products yet.</p>'}</div>
+  <h2>Add a product</h2>
+  <div class="card form">
+    <div><label for="pn">Name</label><input id="pn"></div>
+    <div><label for="pc">Category</label><input id="pc"></div>
+    <div><label for="pp">Price</label><input id="pp" type="number" min="0" step="0.01"></div>
+    <div><label for="ps">Stock</label><input id="ps" type="number" min="0"></div>
+    <div><label for="pd">Description</label><input id="pd"></div>
+    <button class="btn" onclick="run(addProduct)">Add product</button>
+  </div>`;
+}
+const adminOrders = () => `<h2>Orders (${orders.length})</h2>` + (orders.length ? orders.map(o => orderCard(o, true)).join('') : '<p class="mute">No orders yet.</p>');
+function sales(){
+  const done = orders.filter(o => o.order_status === 'Delivered'), open = orders.filter(o => o.order_status !== 'Delivered');
+  const rows = {};
+  done.forEach(o => o.order_item.forEach(i => {
+    rows[i.product_name] = rows[i.product_name] || {q: 0, r: 0}; rows[i.product_name].q += i.quantity; rows[i.product_name].r += Number(i.subtotal); }));
+  return `<h2>Sales</h2>
+  <div class="stats">
+    <div class="stat"><span class="mute">Total sales (delivered)</span><b>${money(sum(done, o => o.total_amount))}</b></div>
+    <div class="stat"><span class="mute">Pending revenue</span><b>${money(sum(open, o => o.total_amount))}</b></div>
+    <div class="stat"><span class="mute">Total orders</span><b>${orders.length}</b></div>
+    <div class="stat"><span class="mute">Items sold</span><b>${sum(Object.values(rows), r => r.q)}</b></div>
+  </div>
+  <div class="card"><b>Sales per product</b>
+  <table><tr><th>Product</th><th>Units</th><th>Revenue</th></tr>
+  ${Object.keys(rows).map(n => `<tr><td>${esc(n)}</td><td>${rows[n].q}</td><td>${money(rows[n].r)}</td></tr>`).join('')
+    || '<tr><td colspan="3" class="mute">No delivered orders yet.</td></tr>'}</table></div>`;
+}
+
+/* ---------- Render ---------- */
+function render(){
+  const inApp = view === 'app' && me;
+  $('#who').hidden = $('#out').hidden = $('#nav').hidden = !inApp;
+  if (!inApp){ $('#app').innerHTML = {setup, loading, auth, home}[view](); return; }
+  $('#who').innerHTML = esc(me.full_name) + '<br>' + (me.role === 'admin' ? 'Admin' : 'Customer');
+  const tabs = me.role === 'admin' ? [['inventory','Inventory'],['orders','Orders'],['sales','Sales']]
+                                   : [['shop','Shop'],['myorders','My orders']];
+  $('#nav').innerHTML = tabs.map(([k, l]) => `<button class="${tab === k ? 'on' : ''}" onclick="go('${k}')">${l}</button>`).join('')
+    + `<button onclick="run(()=>refresh(true))">↻ Refresh</button>`;
+  const pages = {shop, myorders, inventory, orders: adminOrders, sales};
+  $('#app').innerHTML = (pages[tab] || pages[tabs[0][0]])();
+}
+
+/* ---------- Start ---------- */
+(async () => {
+  if (!configured){ view = 'setup'; return render(); }
+  render();
+  try {
+    const {data} = await sb.auth.getSession();
+    if (data.session){ await start(); return; }
+  } catch (e) {}
+  view = 'home'; render();
+})();
+</script>
+</body>
+</html>
